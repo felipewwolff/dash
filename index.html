@@ -1,0 +1,76 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Dash">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';connect-src https://api.github.com">
+<title>Dash financeiro</title><style>
+body{margin:0;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#17211E;background:#F5F4F0}
+main{max-width:480px;margin:auto;padding:calc(24px + env(safe-area-inset-top)) 16px 110px;display:flex;flex-direction:column;gap:16px}
+.card{background:#fff;border:1px solid #E1DFD8;border-radius:14px;padding:14px}.g{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.s{font-size:12px;color:#5B6661}.n{font-family:'IBM Plex Mono',ui-monospace,monospace;font-weight:600;font-size:18px;display:block}
+.big{font-size:34px}h1{font-size:22px;margin:0}h2{font-size:15px;margin:0}
+.row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #EFEDE6;font-size:14px}.row b{white-space:nowrap;font-family:ui-monospace,monospace;font-weight:500}
+.bar{height:7px;border-radius:4px;background:#0B5F4D;margin-top:5px}.in{color:#0B5F4D}.neg{color:#A12F1F}
+.alert{background:#FBE4DF;border-color:#E7B9B0;color:#7A2416}.ok{background:#DCEDE7;border-color:#B7D8CC;color:#0B4A3C}
+input,select,button{font:inherit;font-size:16px;min-height:46px;border-radius:12px;border:1px solid #CFCCC2;background:#fff;padding:0 14px;box-sizing:border-box;color:#17211E}
+button{background:#0B5F4D;color:#fff;border:0}button.o{background:#fff;color:#17211E;border:1px solid #CFCCC2}
+nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid #E1DFD8;padding-bottom:env(safe-area-inset-bottom)}
+nav button{background:#fff;color:#5B6661;border:0;border-top:3px solid transparent;border-radius:0;min-height:58px;padding:0}nav button.on{color:#0B5F4D;border-top-color:#0B5F4D;font-weight:600}
+</style></head><body><main id="m"></main><nav id="nv" hidden></nav><script>
+const REPO='felipewwolff/controle-financeiro-parcelas',$=s=>document.querySelector(s);
+const ls={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const R=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const br=s=>s.slice(8,10)+'/'+s.slice(5,7);
+let D,tab='resumo',filtro='todos';
+const b64=a=>{let s='';new Uint8Array(a).forEach(x=>s+=String.fromCharCode(x));return btoa(s)},un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function key(p,salt){const m=await crypto.subtle.importKey('raw',new TextEncoder().encode(p),'PBKDF2',false,['deriveKey']);
+return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},m,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+function login(msg=''){const novo=!ls.get('cofre');$('#nv').hidden=true;
+$('#m').innerHTML=`<h1>Dash financeiro</h1>${novo?'<span class="s">Primeiro acesso: cole a chave de leitura do GitHub e crie sua senha (8 caracteres ou mais).</span><input id="t" type="password" placeholder="Chave do GitHub" autocomplete="off">':''}<input id="p" type="password" placeholder="Senha"><button id="go">Entrar</button><span class="neg">${esc(msg)}</span>${novo?'':'<button class="o" id="rs">Trocar chave</button>'}`;
+$('#go').onclick=async()=>{const p=$('#p').value;$('#go').textContent='Abrindo…';try{let t;
+if(novo){t=$('#t').value.trim();if(!t||p.length<8)return login('Informe a chave e uma senha com 8 caracteres ou mais.')}
+else{const c=ls.get('cofre');try{t=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un(c.iv)},await key(p,un(c.s)),un(c.d)))}catch{return login('Senha incorreta.')}}
+const r=await fetch(`https://api.github.com/repos/${REPO}/contents/dash.json?ref=dados`,{headers:{Authorization:'Bearer '+t,Accept:'application/vnd.github.raw+json'},cache:'no-store'});
+if(!r.ok)return login('GitHub respondeu '+r.status+'. Confira a chave.');D=await r.json();
+if(novo){const s=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));ls.set('cofre',{s:b64(s),iv:b64(iv),d:b64(await crypto.subtle.encrypt({name:'AES-GCM',iv},await key(p,s),new TextEncoder().encode(t)))})}
+$('#nv').hidden=false;draw()}catch(e){login('Não consegui carregar. Verifique a internet.')}};
+if(!novo)$('#rs').onclick=()=>{localStorage.removeItem('cofre');login()}}
+const manual=()=>ls.get('manual',[]);
+const todos=()=>manual().concat(D.lancamentos).sort((a,b)=>b.data.localeCompare(a.data));
+const soma=a=>a.reduce((s,t)=>s+t.valor,0);
+const card=(n,v,s='',c='')=>`<div class="card"><span class="s">${n}</span><span class="n ${c}">${v}</span><span class="s">${s}</span></div>`;
+const row=(a,s,v,c='')=>`<div class="row"><div>${esc(a)}<div class="s">${esc(s)}</div></div><b class="${c}">${v}</b></div>`;
+const box=(t,h)=>`<h2>${t}</h2><div class="card">${h||'<span class="s">Nada por aqui.</span>'}</div>`;
+const saldo=()=>soma(D.contas.filter(c=>!c.cartao).map(c=>({valor:c.saldo})));
+function resumo(){const h=iso(new Date()),mes=todos().filter(t=>t.data.slice(0,7)===h.slice(0,7)&&t.data<=h&&!t.interno);
+const g=mes.filter(t=>!t.entrada),e=mes.filter(t=>t.entrada&&!t.cartao),pix=g.filter(t=>t.pix),ct=g.filter(t=>t.cartao);
+const cats={};g.forEach(t=>cats[t.cat]=(cats[t.cat]||0)+t.valor);const top=Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,6);
+const fut={};D.lancamentos.filter(t=>t.cartao&&!t.entrada&&t.data>h).forEach(t=>fut[t.data.slice(0,7)]=(fut[t.data.slice(0,7)]||0)+t.valor);
+return `<span class="s">Gasto no mês até ${br(h)}</span><span class="n big">${R(soma(g))}</span><div class="g">${card('Pix',R(soma(pix)),pix.length+' lançamentos')}${card('Cartões',R(soma(ct)),ct.length+' lançamentos')}${card('Entradas',R(soma(e)),e.length+' recebimentos','in')}${card('Saldo em conta',R(saldo()),'projeção na aba Fluxo')}</div>
+${box('Cartões',D.contas.filter(c=>c.cartao).map(c=>row(c.nome,c.vence?'vencimento '+br(c.vence):'sem vencimento informado',R(c.saldo))).join(''))}
+${box('Por categoria',top.map(([n,v])=>`<div style="padding:6px 0">${row(n,'',R(v))}<div class="bar" style="width:${100*v/top[0][1]}%"></div></div>`).join(''))}
+${box('Lançamentos futuros no cartão',Object.entries(fut).sort().slice(0,4).map(([m,v])=>row(m.slice(5)+'/'+m.slice(0,4),'',R(v))).join(''))}
+<span class="s">Atualizado em ${br(D.gerado)} às ${D.gerado.slice(11,16)}. ${esc(D.avisos.join('. '))}</span>`}
+function eventos(){const hoje=new Date();hoje.setHours(0,0,0,0);const fim=new Date(+hoje+30*864e5),ev=[],off=ls.get('off',[]);
+for(const f of D.fixos){if(off.includes(f.desc))continue;for(let k=0;k<3;k++){const y=hoje.getFullYear(),m=hoje.getMonth()+k,d=new Date(y,m,Math.min(f.dia,new Date(y,m+1,0).getDate()));
+if(d>=hoje&&d<=fim&&iso(d).slice(0,7)!==f.ultimo.slice(0,7))ev.push({data:iso(d),desc:f.desc,v:f.entrada?f.valor:-f.valor,fonte:'Repetição no extrato',fixo:f.desc})}}
+for(const c of D.contas)if(c.cartao&&c.vence&&c.vence>=iso(hoje)&&c.vence<=iso(fim)&&c.saldo>0)ev.push({data:c.vence,desc:'Fatura '+c.nome,v:-c.saldo,fonte:'Saldo do cartão (confira o valor da fatura)'});
+return ev.sort((a,b)=>a.data.localeCompare(b.data))}
+function fluxo(){let s=saldo(),min=s,md=iso(new Date()),neg;const ev=eventos();const linhas=ev.map((e,i)=>{s+=e.v;if(s<min){min=s;md=e.data}if(s<0&&!neg)neg=e;return row(br(e.data)+' · '+e.desc,e.fonte+' · saldo '+R(s),(e.v>0?'+':'')+R(e.v),e.v>0?'in':'')+(e.fixo?`<button class="o s" data-off="${i}">Não é fixo</button>`:'')}).join('');
+const prazo=ls.get('prazo',{});let plano='';if(neg){const falta=Math.ceil((-min+100)/10)*10;plano=box('Plano de resgate',D.investimentos.map(v=>{const n=prazo[v.nome];let q='informe o prazo abaixo';if(n!=null){const d=new Date(neg.data+'T12:00');for(let c=0;c<n;){d.setDate(d.getDate()-1);if(d.getDay()%6)c++}q=iso(d)<iso(new Date())?'prazo não dá tempo':'pedir até '+br(iso(d))}return row(v.nome,v.saldo>=falta?q:'não cobre sozinho',R(falta))}).join(''))}
+return `<h1>Fluxo de caixa</h1><span class="s">Próximos 30 dias. Estimativa pelo histórico.</span><div class="g">${card('Saldo hoje',R(saldo()))}${card('Menor saldo previsto',R(min),'em '+br(md),min<0?'neg':'')}</div>
+<div class="card ${neg?'alert':'ok'}">${neg?'O saldo fica negativo em '+br(neg.data)+', em '+esc(neg.desc)+'.':'O saldo fica positivo nos eventos previstos.'}</div>${plano}${box('Entradas e saídas previstas',linhas)}
+${box('Investimentos',D.investimentos.map((v,i)=>row(v.nome,v.vence?'vence '+br(v.vence)+'/'+v.vence.slice(0,4):'',R(v.saldo))+`<label class="s">Dias úteis para cair <input type="number" min="0" data-prazo="${i}" value="${prazo[v.nome]??''}" style="width:90px"></label>`).join(''))}`}
+function extrato(){const h=iso(new Date());let l=todos().filter(t=>t.data<=h);const F={todos:()=>1,pix:t=>t.pix,cartoes:t=>t.cartao,recebidos:t=>t.entrada&&!t.cartao,manual:t=>t.manual};l=l.filter(F[filtro]).slice(0,150);
+return `<h1>Lançamentos</h1><div style="display:flex;flex-wrap:wrap;gap:8px">${Object.keys(F).map(k=>`<button class="${k===filtro?'':'o'}" data-f="${k}">${{todos:'Todos',pix:'Pix',cartoes:'Cartões',recebidos:'Recebidos',manual:'Manual'}[k]}</button>`).join('')}</div>${box('',l.map(t=>row(t.desc,t.conta+' · '+t.cat+' · '+br(t.data),(t.entrada?'+':'-')+R(t.valor),t.entrada?'in':'')).join(''))}`}
+function lancar(){return `<h1>Novo lançamento</h1><span class="s">Só para o que o Open Finance não vê. Fica salvo neste iPhone e não altera o saldo em conta.</span><select id="o"><option>Cartão do pai</option><option>VR</option><option>VA</option><option>Dinheiro</option></select><input id="d" placeholder="Descrição"><input id="v" inputmode="decimal" placeholder="Valor em reais"><button id="sv">Salvar lançamento</button><span id="x" class="s"></span>`}
+function draw(){$('#nv').innerHTML=[['resumo','Resumo'],['fluxo','Fluxo'],['extrato','Extrato'],['lancar','Lançar']].map(([k,n])=>`<button class="${k===tab?'on':''}" data-t="${k}">${n}</button>`).join('');
+$('#m').innerHTML={resumo,fluxo,extrato,lancar}[tab]();
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;draw();scrollTo(0,0)});
+document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filtro=b.dataset.f;draw()});
+document.querySelectorAll('[data-off]').forEach(b=>b.onclick=()=>{ls.set('off',ls.get('off',[]).concat(eventos()[b.dataset.off].fixo));draw()});
+document.querySelectorAll('[data-prazo]').forEach(i=>i.onchange=()=>{const p=ls.get('prazo',{}),n=D.investimentos[i.dataset.prazo].nome;if(i.value==='')delete p[n];else p[n]=Math.max(0,+i.value|0);ls.set('prazo',p);draw()});
+if($('#sv'))$('#sv').onclick=()=>{const d=$('#d').value.trim(),v=parseFloat($('#v').value.replace(/\./g,'').replace(',','.'));if(!d||!(v>0))return $('#x').textContent='Preencha descrição e valor.';ls.set('manual',manual().concat({data:iso(new Date()),desc:d,valor:v,entrada:false,cat:'Outros',conta:$('#o').value,cartao:$('#o').value==='Cartão do pai',interno:false,pix:false,manual:true}));draw();$('#x').textContent='Salvo.'}}
+login();
+</script></body></html>
