@@ -29,12 +29,12 @@ return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-2
 function login(msg=''){const novo=!ls.get('cofre');$('#nv').hidden=true;
 $('#m').innerHTML=`<h1>Dash financeiro</h1>${novo?'<span class="s">Primeiro acesso: cole a chave de leitura do GitHub e crie sua senha (8 caracteres ou mais).</span><input id="t" type="password" placeholder="Chave do GitHub" autocomplete="off">':''}<input id="p" type="password" placeholder="Senha"><button id="go">Entrar</button><span class="neg">${esc(msg)}</span>${novo?'':'<button class="o" id="rs">Trocar chave</button>'}`;
 $('#go').onclick=async()=>{const p=$('#p').value;$('#go').textContent='Abrindo…';try{let t;
-if(novo){t=$('#t').value.trim();if(!t||p.length<8)return login('Informe a chave e uma senha com 8 caracteres ou mais.')}
+if(novo){t=$('#t').value.replace(/[^\x21-\x7E]/g,'');if(!t||p.length<8)return login('Informe a chave e uma senha com 8 caracteres ou mais.')}
 else{const c=ls.get('cofre');try{t=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un(c.iv)},await key(p,un(c.s)),un(c.d)))}catch{return login('Senha incorreta.')}}
 const r=await fetch(`https://api.github.com/repos/${REPO}/contents/dash.json?ref=dados`,{headers:{Authorization:'Bearer '+t,Accept:'application/vnd.github.raw+json'},cache:'no-store'});
 if(!r.ok)return login('GitHub respondeu '+r.status+'. Confira a chave.');D=await r.json();
 if(novo){const s=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));ls.set('cofre',{s:b64(s),iv:b64(iv),d:b64(await crypto.subtle.encrypt({name:'AES-GCM',iv},await key(p,s),new TextEncoder().encode(t)))})}
-$('#nv').hidden=false;draw()}catch(e){login('Não consegui carregar. Verifique a internet.')}};
+$('#nv').hidden=false;draw()}catch(e){login('Não consegui carregar ('+(e&&e.name||'erro')+': '+String(e&&e.message||'').slice(0,60)+').')}};
 if(!novo)$('#rs').onclick=()=>{localStorage.removeItem('cofre');login()}}
 const manual=()=>ls.get('manual',[]);
 const todos=()=>manual().concat(D.lancamentos).sort((a,b)=>b.data.localeCompare(a.data));
