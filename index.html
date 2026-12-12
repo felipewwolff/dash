@@ -44,18 +44,18 @@ const row=(a,s,v,c='')=>`<div class="row"><div>${esc(a)}<div class="s">${esc(s)}
 const box=(t,h)=>`<h2>${t}</h2><div class="card">${h||'<span class="s">Nada por aqui.</span>'}</div>`;
 const saldo=()=>soma(D.contas.filter(c=>!c.cartao).map(c=>({valor:c.saldo})));
 function resumo(){const h=iso(new Date()),mes=todos().filter(t=>t.data.slice(0,7)===h.slice(0,7)&&t.data<=h&&!t.interno);
-const g=mes.filter(t=>!t.entrada),e=mes.filter(t=>t.entrada&&!t.cartao),pix=g.filter(t=>t.pix),ct=g.filter(t=>t.cartao);
+const g=mes.filter(t=>!t.entrada),e=mes.filter(t=>t.entrada&&!t.cartao),pago=g.filter(t=>!t.cartao);
+const C=D.cartoes||[],aPagar=C.reduce((s,c)=>s+(c.fatura||0),0),usado=C.reduce((s,c)=>s+(c.usado||0),0),venc=C.map(c=>c.venc).filter(Boolean).sort()[0];
+const MN=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'],mn=venc?MN[+venc.slice(5,7)-1]:'próxima fatura';
 const cats={};g.forEach(t=>cats[t.cat]=(cats[t.cat]||0)+t.valor);const top=Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,6);
-const fut={};D.lancamentos.filter(t=>t.cartao&&!t.entrada&&t.data>h).forEach(t=>fut[t.data.slice(0,7)]=(fut[t.data.slice(0,7)]||0)+t.valor);
-return `<span class="s">Gasto no mês até ${br(h)}</span><span class="n big">${R(soma(g))}</span><div class="g">${card('Pix',R(soma(pix)),pix.length+' lançamentos')}${card('Cartões',R(soma(ct)),ct.length+' lançamentos')}${card('Entradas',R(soma(e)),e.length+' recebimentos','in')}${card('Saldo em conta',R(saldo()),'projeção na aba Fluxo')}</div>
-${box('Cartões',D.contas.filter(c=>c.cartao).map(c=>row(c.nome,c.vence?'vencimento '+br(c.vence):'sem vencimento informado',R(c.saldo))).join(''))}
+return `<span class="s">Já pago no mês até ${br(h)} (Pix e débito)</span><span class="n big">${R(soma(pago))}</span><div class="g">${card('A pagar em '+mn,R(aPagar),venc?'compras da fatura que vence em '+br(venc):'')}${card('Total nos cartões',R(usado),'limite usado, com parcelas futuras')}${card('Entradas',R(soma(e)),e.length+' recebimentos','in')}${card('Saldo em conta',R(saldo()),'projeção na aba Fluxo')}</div>
+${box('Cartões',C.map(c=>row(c.nome,(c.fatura!=null?'fatura de '+mn+' '+R(c.fatura)+' · ':'')+(c.disponivel!=null?'limite disponível '+R(c.disponivel):'')+(c.depois?' · depois: '+R(c.depois):''),R(c.usado))).join(''))}
 ${box('Por categoria',top.map(([n,v])=>`<div style="padding:6px 0">${row(n,'',R(v))}<div class="bar" style="width:${100*v/top[0][1]}%"></div></div>`).join(''))}
-${box('Lançamentos futuros no cartão',Object.entries(fut).sort().slice(0,4).map(([m,v])=>row(m.slice(5)+'/'+m.slice(0,4),'',R(v))).join(''))}
-<span class="s">Atualizado em ${br(D.gerado)} às ${D.gerado.slice(11,16)}. ${esc(D.avisos.join('. '))}</span>`}
+<span class="s">Atualizado em ${br(D.gerado)} às ${D.gerado.slice(11,16)}. A fatura é estimada pelas compras dentro do ciclo; confira com o app do banco. ${esc(D.avisos.join('. '))}</span>`}
 function eventos(){const hoje=new Date();hoje.setHours(0,0,0,0);const fim=new Date(+hoje+30*864e5),ev=[],off=ls.get('off',[]);
 for(const f of D.fixos){if(off.includes(f.desc))continue;for(let k=0;k<3;k++){const y=hoje.getFullYear(),m=hoje.getMonth()+k,d=new Date(y,m,Math.min(f.dia,new Date(y,m+1,0).getDate()));
 if(d>=hoje&&d<=fim&&iso(d).slice(0,7)!==f.ultimo.slice(0,7))ev.push({data:iso(d),desc:f.desc,v:f.entrada?f.valor:-f.valor,fonte:'Repetição no extrato',fixo:f.desc})}}
-for(const c of D.contas)if(c.cartao&&c.vence&&c.vence>=iso(hoje)&&c.vence<=iso(fim)&&c.saldo>0)ev.push({data:c.vence,desc:'Fatura '+c.nome,v:-c.saldo,fonte:'Saldo do cartão (confira o valor da fatura)'});
+for(const c of D.cartoes||[])if(c.venc&&c.venc>=iso(hoje)&&c.venc<=iso(fim)&&c.fatura>0)ev.push({data:c.venc,desc:'Fatura '+c.nome,v:-c.fatura,fonte:'Compras do ciclo (estimativa)'});
 return ev.sort((a,b)=>a.data.localeCompare(b.data))}
 function fluxo(){let s=saldo(),min=s,md=iso(new Date()),neg;const ev=eventos();const linhas=ev.map((e,i)=>{s+=e.v;if(s<min){min=s;md=e.data}if(s<0&&!neg)neg=e;return row(br(e.data)+' · '+e.desc,e.fonte+' · saldo '+R(s),(e.v>0?'+':'')+R(e.v),e.v>0?'in':'')+(e.fixo?`<button class="o s" data-off="${i}">Não é fixo</button>`:'')}).join('');
 const prazo=ls.get('prazo',{});let plano='';if(neg){const falta=Math.ceil((-min+100)/10)*10;plano=box('Plano de resgate',D.investimentos.map(v=>{const n=prazo[v.nome];let q='informe o prazo abaixo';if(n!=null){const d=new Date(neg.data+'T12:00');for(let c=0;c<n;){d.setDate(d.getDate()-1);if(d.getDay()%6)c++}q=iso(d)<iso(new Date())?'prazo não dá tempo':'pedir até '+br(iso(d))}return row(v.nome,v.saldo>=falta?q:'não cobre sozinho',R(falta))}).join(''))}
