@@ -12,9 +12,9 @@ main{max-width:480px;margin:auto;padding:calc(24px + env(safe-area-inset-top)) 1
 .bar{height:7px;border-radius:4px;background:#0B5F4D;margin-top:5px}.in{color:#0B5F4D}.neg{color:#A12F1F}
 .alert{background:#FBE4DF;border-color:#E7B9B0;color:#7A2416}.ok{background:#DCEDE7;border-color:#B7D8CC;color:#0B4A3C}
 input,select,button{font:inherit;font-size:16px;min-height:46px;border-radius:12px;border:1px solid #CFCCC2;background:#fff;padding:0 14px;box-sizing:border-box;color:#17211E}
-button{background:#0B5F4D;color:#fff;border:0}button.o{background:#fff;color:#17211E;border:1px solid #CFCCC2}
-nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid #E1DFD8;padding-bottom:env(safe-area-inset-bottom)}
-nav button{background:#fff;color:#5B6661;border:0;border-top:3px solid transparent;border-radius:0;min-height:58px;padding:0}nav button.on{color:#0B5F4D;border-top-color:#0B5F4D;font-weight:600}
+input,select{min-width:0;max-width:100%;width:100%}.row input{width:90px}label input{width:90px}button{background:#0B5F4D;color:#fff;border:0}button.o{background:#fff;color:#17211E;border:1px solid #CFCCC2}
+nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(5,1fr);background:#fff;border-top:1px solid #E1DFD8;padding-bottom:env(safe-area-inset-bottom)}
+nav button{background:#fff;color:#5B6661;border:0;font-size:14px;border-top:3px solid transparent;border-radius:0;min-height:58px;padding:0}nav button.on{color:#0B5F4D;border-top-color:#0B5F4D;font-weight:600}
 </style></head><body><main id="m"></main><nav id="nv" hidden></nav><script>
 const REPO='felipewwolff/controle-financeiro-parcelas',$=s=>document.querySelector(s);
 const ls={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
@@ -56,6 +56,7 @@ function eventos(){const hoje=new Date();hoje.setHours(0,0,0,0);const fim=new Da
 for(const f of D.fixos){if(off.includes(f.desc))continue;for(let k=0;k<3;k++){const y=hoje.getFullYear(),m=hoje.getMonth()+k,d=new Date(y,m,Math.min(f.dia,new Date(y,m+1,0).getDate()));
 if(d>=hoje&&d<=fim&&iso(d).slice(0,7)!==f.ultimo.slice(0,7))ev.push({data:iso(d),desc:f.desc,v:f.entrada?f.valor:-f.valor,fonte:'Repetição no extrato',fixo:f.desc})}}
 for(const c of D.cartoes||[])if(c.venc&&c.venc>=iso(hoje)&&c.venc<=iso(fim)&&c.fatura>0)ev.push({data:c.venc,desc:'Fatura '+c.nome,v:-c.fatura,fonte:'Compras do ciclo (estimativa)'});
+prev().filter(okp).forEach(p=>ocorr(p,hoje,fim).forEach(d=>ev.push({data:d,desc:p.desc,v:p.tipo==='in'?p.valor:-p.valor,fonte:'Cadastrado por você'})));
 return ev.sort((a,b)=>a.data.localeCompare(b.data))}
 function fluxo(){let s=saldo(),min=s,md=iso(new Date()),neg;const ev=eventos();const linhas=ev.map((e,i)=>{s+=e.v;if(s<min){min=s;md=e.data}if(s<0&&!neg)neg=e;return row(br(e.data)+' · '+e.desc,e.fonte+' · saldo '+R(s),(e.v>0?'+':'')+R(e.v),e.v>0?'in':'')+(e.fixo?`<button class="o s" data-off="${i}">Não é fixo</button>`:'')}).join('');
 const prazo=ls.get('prazo',{});let plano='';if(neg){const falta=Math.ceil((-min+100)/10)*10;plano=box('Plano de resgate',D.investimentos.map(v=>{const n=prazo[v.nome];let q='informe o prazo abaixo';if(n!=null){const d=new Date(neg.data+'T12:00');for(let c=0;c<n;){d.setDate(d.getDate()-1);if(d.getDay()%6)c++}q=iso(d)<iso(new Date())?'prazo não dá tempo':'pedir até '+br(iso(d))}return row(v.nome,v.saldo>=falta?q:'não cobre sozinho',R(falta))}).join(''))}
@@ -64,13 +65,50 @@ return `<h1>Fluxo de caixa</h1><span class="s">Próximos 30 dias. Estimativa pel
 ${box('Investimentos',D.investimentos.map((v,i)=>row(v.nome,v.vence?'vence '+br(v.vence)+'/'+v.vence.slice(0,4):'',R(v.saldo))+`<label class="s">Dias úteis para cair <input type="number" min="0" data-prazo="${i}" value="${prazo[v.nome]??''}" style="width:90px"></label>`).join(''))}`}
 function extrato(){const h=iso(new Date());let l=todos().filter(t=>t.data<=h);const F={todos:()=>1,pix:t=>t.pix,cartoes:t=>t.cartao,recebidos:t=>t.entrada&&!t.cartao,manual:t=>t.manual};l=l.filter(F[filtro]).slice(0,150);
 return `<h1>Lançamentos</h1><div style="display:flex;flex-wrap:wrap;gap:8px">${Object.keys(F).map(k=>`<button class="${k===filtro?'':'o'}" data-f="${k}">${{todos:'Todos',pix:'Pix',cartoes:'Cartões',recebidos:'Recebidos',manual:'Manual'}[k]}</button>`).join('')}</div>${box('',l.map(t=>row(t.desc,t.conta+' · '+t.cat+' · '+br(t.data),(t.entrada?'+':'-')+R(t.valor),t.entrada?'in':'')).join(''))}`}
+const MS=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+const prev=()=>{const p=ls.get('prev',null);if(p)return p;const s=[['Aluguel','out',5],['Condomínio','out',''],['Conta de luz','out',''],['Salário (parte do dia 15)','in',15],['Salário (parte do dia 30)','in',30],['VR + VA','in','']].map(([desc,tipo,dia],i)=>({id:Date.now()+i,desc,tipo,per:'mes',dia,valor:0,palavra:''}));ls.set('prev',s);return s};
+const okp=p=>p.valor>0&&p.dia!==''&&p.dia!=null;
+const lastd=(y,m)=>new Date(y,m+1,0).getDate();
+function ocorr(p,a,b){const o=[];if(p.per==='uma'){if(p.dia>=iso(a)&&p.dia<=iso(b))o.push(p.dia);return o}
+for(const d=new Date(a);d<=b;d.setDate(d.getDate()+1)){if(p.per==='sem'){if(d.getDay()===+p.dia)o.push(iso(d))}else if(d.getDate()===Math.min(+p.dia,lastd(d.getFullYear(),d.getMonth())))o.push(iso(d))}return o}
+let nf={desc:'',tipo:'out',per:'mes',dia:'',valor:'',palavra:''};
+const pv=s=>parseFloat(String(s).replace(/\./g,'').replace(',','.'));
+function mes(){const hoje=new Date();hoje.setHours(0,0,0,0);const h=iso(hoje),y=hoje.getFullYear(),m=hoje.getMonth(),ini=new Date(y,m,1),fim=new Date(y,m+1,0),P=prev();
+const occ=[];P.filter(okp).forEach(p=>ocorr(p,ini,fim).forEach(d=>occ.push({p,d})));occ.sort((a,b)=>a.d.localeCompare(b.d));
+const casa=t=>P.some(p=>p.palavra&&t.desc.toLowerCase().includes(p.palavra.toLowerCase()));
+const vr=todos().filter(t=>t.data.slice(0,7)===h.slice(0,7)&&t.data<=h&&!t.interno&&!t.cartao&&!casa(t));
+const vSai=soma(vr.filter(t=>!t.entrada)),vEnt=soma(vr.filter(t=>t.entrada));
+const fx=(l,tp)=>l.filter(o=>o.p.tipo===tp).reduce((s,o)=>s+o.p.valor,0),pas=occ.filter(o=>o.d<=h),fal=occ.filter(o=>o.d>h);
+const C=D.cartoes||[],cart=C.reduce((s,c)=>s+(c.fatura||0),0);
+const entHoje=vEnt+fx(pas,'in'),saiHoje=vSai+fx(pas,'out'),entFalta=fx(fal,'in'),saiFalta=fx(fal,'out')+cart;
+const res=entHoje+entFalta-saiHoje-saiFalta,diaMes=hoje.getDate(),resta=fim.getDate()-diaMes,ritmo=vSai/diaMes,res2=res-ritmo*resta;
+const inc=P.filter(p=>!okp(p)).map(p=>p.desc);
+const MN=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const campoDia=(per,v,at)=>per==='sem'?`<select ${at}>${MS.map((n,i)=>`<option value="${i}" ${String(v)===String(i)?'selected':''}>${n}</option>`).join('')}</select>`:per==='uma'?`<input type="date" ${at} value="${esc(v)}">`:`<input type="number" min="1" max="31" inputmode="numeric" placeholder="Dia do mês" ${at} value="${esc(v)}">`;
+const lista=P.map((p,i)=>`<div class="card" style="display:flex;flex-direction:column;gap:8px"><div class="row" style="border:0;padding:0"><div><b style="font-family:inherit;font-weight:600">${esc(p.desc)}</b><div class="s">${p.tipo==='in'?'Ganho':'Gasto'} · ${{mes:'todo mês',sem:'toda semana',uma:'uma vez'}[p.per]}${okp(p)?'':' · <span class="neg">informe valor e dia</span>'}</div></div><button class="o" data-pdel="${i}">Excluir</button></div>
+<div class="g"><input inputmode="decimal" placeholder="Valor em reais" data-pi="${i}" data-pf="valor" value="${p.valor?String(p.valor).replace('.',','):''}">${campoDia(p.per,p.dia,`data-pi="${i}" data-pf="dia"`)}</div>
+<input placeholder="Palavra no extrato (opcional)" data-pi="${i}" data-pf="palavra" value="${esc(p.palavra)}"></div>`).join('');
+return `<h1>Mês de ${MN[m]}</h1><span class="s">Fechamento previsto: ganhos fixos e já recebidos, menos gastos fixos, Pix e débito até hoje e a fatura do cartão que vence em ${esc(C.map(c=>c.venc).filter(Boolean).sort()[0]?br(C.map(c=>c.venc).filter(Boolean).sort()[0]):'breve')}.</span>
+<div class="card ${res<0?'alert':'ok'}"><span class="s">Resultado previsto do mês</span><span class="n big">${R(res)}</span><span class="s">${res<0?'O mês fecha negativo se nada mais mudar.':'O mês fecha positivo se nada mais mudar.'}</span></div>
+<div class="card"><span class="s">Mantendo o ritmo atual de gasto variável (${R(ritmo)} por dia em Pix e débito, ${resta} dias restantes)</span><span class="n ${res2<0?'neg':'in'}">${R(res2)}</span></div>
+<div class="g">${card('Ganhos até hoje',R(entHoje),'fixos + recebidos','in')}${card('Ganhos que faltam',R(entFalta),fal.filter(o=>o.p.tipo==='in').length+' previstos','in')}${card('Gastos até hoje',R(saiHoje),'fixos + Pix e débito')}${card('Gastos que faltam',R(saiFalta),'fixos + fatura '+R(cart))}</div>
+${inc.length?`<div class="card alert">Sem valor ou dia, fora da conta: ${esc(inc.join(', '))}.</div>`:''}
+${box('Agenda do mês',occ.map(o=>row(br(o.d)+' · '+o.p.desc,o.d<=h?'já caiu':'falta',(o.p.tipo==='in'?'+':'-')+R(o.p.valor),o.p.tipo==='in'?'in':'')).join(''))}
+<h2>Ganhos e gastos cadastrados</h2><span class="s">Fica salvo neste aparelho; o PC e o iPhone têm cadastros separados. Se o item já aparece no extrato do banco, preencha a palavra do extrato (como RENDIMENTOS ou ALUGUEL) para não contar duas vezes.</span>${lista}
+<h2>Cadastrar novo</h2><div class="card" style="display:flex;flex-direction:column;gap:8px"><input id="nd" placeholder="Descrição" value="${esc(nf.desc)}"><div class="g"><select id="nt"><option value="out" ${nf.tipo==='out'?'selected':''}>Gasto</option><option value="in" ${nf.tipo==='in'?'selected':''}>Ganho</option></select><select id="np"><option value="mes" ${nf.per==='mes'?'selected':''}>Todo mês</option><option value="sem" ${nf.per==='sem'?'selected':''}>Toda semana</option><option value="uma" ${nf.per==='uma'?'selected':''}>Uma vez</option></select></div>
+<div class="g"><input id="nv" inputmode="decimal" placeholder="Valor em reais" value="${esc(nf.valor)}">${campoDia(nf.per,nf.dia,'id="ndia"')}</div><input id="nk" placeholder="Palavra no extrato (opcional)" value="${esc(nf.palavra)}"><button id="nadd">Cadastrar</button><span id="nx" class="s"></span></div>`}
 function lancar(){return `<h1>Novo lançamento</h1><span class="s">Só para o que o Open Finance não vê. Fica salvo neste iPhone e não altera o saldo em conta.</span><select id="o"><option>Cartão do pai</option><option>VR</option><option>VA</option><option>Dinheiro</option></select><input id="d" placeholder="Descrição"><input id="v" inputmode="decimal" placeholder="Valor em reais"><button id="sv">Salvar lançamento</button><span id="x" class="s"></span>`}
-function draw(){$('#nv').innerHTML=[['resumo','Resumo'],['fluxo','Fluxo'],['extrato','Extrato'],['lancar','Lançar']].map(([k,n])=>`<button class="${k===tab?'on':''}" data-t="${k}">${n}</button>`).join('');
-$('#m').innerHTML={resumo,fluxo,extrato,lancar}[tab]();
+function draw(){$('#nv').innerHTML=[['resumo','Resumo'],['mes','Mês'],['fluxo','Fluxo'],['extrato','Extrato'],['lancar','Lançar']].map(([k,n])=>`<button class="${k===tab?'on':''}" data-t="${k}">${n}</button>`).join('');
+$('#m').innerHTML={resumo,mes,fluxo,extrato,lancar}[tab]();
 document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;draw();scrollTo(0,0)});
 document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filtro=b.dataset.f;draw()});
 document.querySelectorAll('[data-off]').forEach(b=>b.onclick=()=>{ls.set('off',ls.get('off',[]).concat(eventos()[b.dataset.off].fixo));draw()});
 document.querySelectorAll('[data-prazo]').forEach(i=>i.onchange=()=>{const p=ls.get('prazo',{}),n=D.investimentos[i.dataset.prazo].nome;if(i.value==='')delete p[n];else p[n]=Math.max(0,+i.value|0);ls.set('prazo',p);draw()});
+document.querySelectorAll('[data-pi]').forEach(i=>i.onchange=()=>{const P=prev(),p=P[i.dataset.pi],f=i.dataset.pf;p[f]=f==='valor'?(pv(i.value)>0?pv(i.value):0):f==='dia'?(p.per==='uma'?i.value:i.value===''?'':+i.value):i.value.trim();ls.set('prev',P);draw()});
+document.querySelectorAll('[data-pdel]').forEach(b=>b.onclick=()=>{if(confirm('Excluir este item?')){const P=prev();P.splice(b.dataset.pdel,1);ls.set('prev',P);draw()}});
+const lenf=()=>{nf={desc:$('#nd').value,tipo:$('#nt').value,per:$('#np').value,dia:$('#ndia').value,valor:$('#nv').value,palavra:$('#nk').value}};
+if($('#np'))$('#np').onchange=()=>{lenf();nf.dia='';draw()};
+if($('#nadd'))$('#nadd').onclick=()=>{lenf();const v=pv(nf.valor);if(!nf.desc.trim()||!(v>0)||nf.dia==='')return $('#nx').textContent='Preencha descrição, valor e dia.';ls.set('prev',prev().concat({id:Date.now(),desc:nf.desc.trim(),tipo:nf.tipo,per:nf.per,dia:nf.per==='uma'?nf.dia:+nf.dia,valor:v,palavra:nf.palavra.trim()}));nf={desc:'',tipo:'out',per:'mes',dia:'',valor:'',palavra:''};draw()};
 if($('#sv'))$('#sv').onclick=()=>{const d=$('#d').value.trim(),v=parseFloat($('#v').value.replace(/\./g,'').replace(',','.'));if(!d||!(v>0))return $('#x').textContent='Preencha descrição e valor.';ls.set('manual',manual().concat({data:iso(new Date()),desc:d,valor:v,entrada:false,cat:'Outros',conta:$('#o').value,cartao:$('#o').value==='Cartão do pai',interno:false,pix:false,manual:true}));draw();$('#x').textContent='Salvo.'}}
 login();
 </script></body></html>
